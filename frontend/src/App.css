@@ -2921,3 +2921,37 @@
     font-size: 1.35rem;
   }
 }
+
+/* ---------- Dashboard section tabs ---------- */
+.dash-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.dash-subnav__btn {
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dash-subnav__btn:hover {
+  color: var(--color-text);
+  background: var(--color-surface-soft);
+}
+
+.dash-subnav__btn--active {
+  background: var(--color-brand);
+  color: var(--color-text-on-brand);
+}

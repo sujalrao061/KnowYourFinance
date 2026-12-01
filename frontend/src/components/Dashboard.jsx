@@ -37,6 +37,13 @@ const PERIODS = [
   { id: "customRange", label: "Custom range" },
 ];
 
+const DASH_SECTIONS = [
+  { id: "all", label: "Full view" },
+  { id: "overview", label: "Overview" },
+  { id: "bills", label: "Bills & calendar" },
+  { id: "planning", label: "Planning & goals" },
+];
+
 function startOfMonthInput(date) {
   return toLocalDateInput(date);
 }
@@ -71,6 +78,7 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
   const [goals, setGoals] = useState(null);
   const [subscriptions, setSubscriptions] = useState(null);
   const [planningLoadFailed, setPlanningLoadFailed] = useState(false);
+  const [section, setSection] = useState("all");
   const today = todayInput();
 
   useEffect(() => {
@@ -203,6 +211,9 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
     Number(report.totalExpenses) > 0 ||
     (report.categoryBreakdown && report.categoryBreakdown.length > 0)
   );
+  const showOverview = section === "all" || section === "overview";
+  const showBills = section === "all" || section === "bills";
+  const showPlanning = section === "all" || section === "planning";
 
 
   return (
@@ -241,7 +252,24 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
         )}
       </PageHero>
 
-      {!recentLoading && allTransactions.length > 0 && goals !== null && (
+      {!recentLoading && (
+        <div className="dash-subnav" role="tablist" aria-label="Dashboard sections">
+          {DASH_SECTIONS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={section === item.id}
+              className={`dash-subnav__btn${section === item.id ? " dash-subnav__btn--active" : ""}`}
+              onClick={() => setSection(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!recentLoading && allTransactions.length > 0 && goals !== null && showOverview && (
         <FirstRunChecklist
           hasTransactions
           hasGoal={goals.length > 0}
@@ -288,7 +316,7 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
 
       {report && !loading && hasAnyTransactions && (
         <>
-          {report.insights && report.insights.length > 0 && (
+          {showOverview && report.insights && report.insights.length > 0 && (
             <section className="highlights" aria-label="Highlights">
               <h2 className="highlights__title">Highlights</h2>
               <ul className="highlights__list">
@@ -299,6 +327,7 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
             </section>
           )}
 
+          {showOverview && (
           <div className="stat-cards">
             <StatCard
               icon={IncomeIcon}
@@ -328,11 +357,15 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
             />
             <RateCard rate={savingsRate} previousRate={previousSavingsRate} />
           </div>
+          )}
 
+          {showOverview && (
           <Suspense fallback={<p className="muted">Loading chart...</p>}>
             <TrendsChart refreshKey={refreshKey} />
           </Suspense>
+          )}
 
+          {showOverview && (
           <div className="dash-columns">
           <div className="panel">
             <h2 className="panel-title">Spending by category</h2>
@@ -378,8 +411,9 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
             )}
           </div>
           </div>
+          )}
 
-          {resolved.kind === "month" && !recentLoading && !error && (
+          {showBills && resolved.kind === "month" && !recentLoading && !error && (
             <SpendingCalendar
               key={`${resolved.year}-${resolved.month}-${refreshKey}`}
               transactions={allTransactions}
@@ -387,9 +421,9 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
               month={resolved.month}
             />
           )}
-          <RecurringBills bills={recurringBills} today={today} decisions={subscriptions}
-            onDecision={(key, status) => setSubscriptions((previous) => ({ ...previous, [key]: status }))} />
-          {resolved.kind === "month" && !recentLoading && allTransactions.length > 0 && !error &&
+          {showBills && <RecurringBills bills={recurringBills} today={today} decisions={subscriptions}
+            onDecision={(key, status) => setSubscriptions((previous) => ({ ...previous, [key]: status }))} />}
+          {showOverview && resolved.kind === "month" && !recentLoading && allTransactions.length > 0 && !error &&
             report.year === resolved.year && report.month === resolved.month && <MonthlyReportExport
               month={scenarioStart.slice(0, 7)}
               report={report}
@@ -399,7 +433,7 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
 
           {/* A side experiment, not part of the daily overview, so it sits
               at the very bottom where it does not crowd the main numbers. */}
-          {!recentLoading && !error && (
+          {showPlanning && !recentLoading && !error && (
             <SpendingScenario
               key={`${scenarioStart}/${scenarioEnd}/${refreshKey}`}
               transactions={allTransactions}
@@ -411,10 +445,10 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
           )}
         </>
       )}
-      {resolved.kind === "month" && !recentLoading && allTransactions.length > 0 && (
+      {showOverview && resolved.kind === "month" && !recentLoading && allTransactions.length > 0 && (
         <MonthStory rows={allTransactions} year={resolved.year} month={resolved.month} refreshKey={refreshKey} />
       )}
-      {!recentLoading && allTransactions.length > 0 && <FinancialPlanning
+      {!recentLoading && allTransactions.length > 0 && showPlanning && <FinancialPlanning
         rows={allTransactions}
         bills={billForecast}
         today={today}
@@ -422,9 +456,9 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
         refreshKey={refreshKey}
         comparison={resolved.kind === "month" && !loading && !error ? report : null}
       />}
-      <DebtPayoffPlanner />
+      {showPlanning && <DebtPayoffPlanner />}
       {planningLoadFailed && <p role="status">Saved goals or subscription reviews could not be loaded.</p>}
-      {goals !== null && <div id="goals-anchor"><SavingsGoals goals={goals} today={today}
+      {goals !== null && showPlanning && <div id="goals-anchor"><SavingsGoals goals={goals} today={today}
         monthlyCashFlow={monthlyCashFlow} onChange={setGoals} /></div>}
     </div>
   );
