@@ -276,6 +276,17 @@ public class AuthController {
         }
     }
 
+    public record Credentials(@NotBlank @Email @Size(max = 254) String email,
+                              @NotBlank @Size(max = 72) String password) {
+        public Credentials {
+            if (email != null) email = email.strip();
+        }
+
+        String normalizedEmail() {
+            return email.toLowerCase(Locale.ROOT);
+        }
+    }
+
     public record SignupRequest(@Size(max = 40) String firstName,
                                 @Size(max = 40) String middleName,
                                 @Size(max = 40) String lastName,
