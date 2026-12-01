@@ -58,6 +58,19 @@ export async function signOutAccount() {
   if (!response.ok && response.status !== 401) throw new Error("Could not sign out. Try again.");
 }
 
+export async function updateAccountEmail(email, currentPassword) {
+  const response = await apiFetch(`${API_BASE}/auth/email`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, currentPassword }),
+  }, { notifyExpiry: false });
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null);
+    throw new Error(problem?.message || "Could not update email. Try again.");
+  }
+  return response.json();
+}
+
 /** Confirms an email address from the one-time link opened from the inbox. */
 export async function verifyEmail(token) {
   const response = await apiFetch(`${API_BASE}/auth/verify-email`, {

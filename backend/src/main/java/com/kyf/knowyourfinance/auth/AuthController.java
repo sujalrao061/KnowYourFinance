@@ -125,6 +125,32 @@ public class AuthController {
     }
 
     /**
+     * Updates the signed-in account's email address after verifying the current password,
+     * marks the new address unverified, and sends a fresh verification link.
+     */
+    @PutMapping("/email")
+    public SessionView changeEmail(@AuthenticationPrincipal AccountPrincipal principal,
+                                   @Valid @RequestBody EmailChange update,
+                                   HttpServletRequest request, HttpServletResponse response) {
+        rateLimiter.check(request.getRemoteAddr());
+        checkPasswordLength(update.currentPassword());
+        Account account = accounts.findByEmail(principal.email()).orElse(null);
+        if (account == null || !passwords.matches(update.currentPassword(), account.passwordHash())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "That password is not correct.");
+        }
+        String nextEmail = update.normalizedEmail();
+        if (!nextEmail.equals(account.email())) {
+            if (accounts.findByEmail(nextEmail).isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with that email already exists.");
+            }
+            account.changeEmail(nextEmail);
+            accounts.save(account);
+            emailVerification.issueFor(account);
+        }
+        return authenticate(account, request, response);
+    }
+
+    /**
      * Deletes the signed-in account and everything stored for it. The
      * password is asked for again so that a left-open browser cannot
      * remove an account.
@@ -245,6 +271,17 @@ public class AuthController {
     }
 
     public record PasswordConfirmation(@NotBlank @Size(max = 72) String password) {}
+
+    public record EmailChange(@NotBlank @Email @Size(max = 254) String email,
+                              @NotBlank @Size(max = 72) String currentPassword) {
+        public EmailChange {
+            if (email != null) email = email.strip();
+        }
+
+        String normalizedEmail() {
+            return email.toLowerCase(Locale.ROOT);
+        }
+    }
 
     public record PasswordChange(@NotBlank @Size(max = 72) String currentPassword,
                                  @NotBlank @Size(max = 72) String newPassword) {}

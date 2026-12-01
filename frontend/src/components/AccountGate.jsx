@@ -121,7 +121,13 @@ export default function AccountGate({ children }) {
     );
   }
 
-  if (account) return children({ account, signOut, pending, error });
+  if (account) return children({
+    account,
+    signOut,
+    pending,
+    error,
+    onEmailUpdated: (updated) => setAccount(updated),
+  });
 
   return (
     <main className="content-container account-screen">

@@ -37,7 +37,7 @@ function App() {
   return <AccountGate>{(session) => <FinanceApp {...session} />}</AccountGate>;
 }
 
-function FinanceApp({ account, signOut, pending, error }) {
+function FinanceApp({ account, signOut, pending, error, onEmailUpdated }) {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [refreshKey, setRefreshKey] = useState(0);
   const [fullName, setFullName] = useState(null);
@@ -159,7 +159,13 @@ function FinanceApp({ account, signOut, pending, error }) {
           </p>
 
           <ThemeToggle />
-          <ProfileBadge fullName={fullName} onSaved={setFullName} onDeleteData={() => setResetOpen(true)} />
+          <ProfileBadge
+            fullName={fullName}
+            email={account?.email}
+            onSaved={setFullName}
+            onEmailUpdated={onEmailUpdated}
+            onDeleteData={() => setResetOpen(true)}
+          />
         </div>
         <div className="content-container account-actions">
           {error && <p role="alert">{error}</p>}

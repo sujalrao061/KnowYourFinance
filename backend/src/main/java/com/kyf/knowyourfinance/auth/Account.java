@@ -57,6 +57,11 @@ public class Account {
         this.emailVerified = true;
     }
 
+    void changeEmail(String newEmail) {
+        this.email = newEmail;
+        this.emailVerified = false;
+    }
+
     String recoveryHash() {
         return recoveryHash;
     }
