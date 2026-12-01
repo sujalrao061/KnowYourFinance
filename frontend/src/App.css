@@ -2921,3 +2921,32 @@
     font-size: 1.35rem;
   }
 }
+
+/* ---------- Split-the-bill calculator ---------- */
+.split-bill__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: var(--space-2);
+}
+
+.split-bill__controls input {
+  padding: 7px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+.split-bill__math {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.split-bill__math input {
+  width: 96px;
+}

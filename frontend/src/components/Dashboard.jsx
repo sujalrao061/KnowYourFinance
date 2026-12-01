@@ -20,6 +20,7 @@ const CategoryDonut = lazy(() => import("./CategoryDonut"));
 import EmptyState from "./EmptyState";
 import SampleDataButton from "./SampleDataButton";
 import PageHero from "./PageHero";
+import SplitBillCalculator from "./SplitBillCalculator";
 import { toLocalDateInput, todayInput } from "../utils/dates";
 import {
   IncomeIcon, ExpenseIcon, SavingsIcon, RateIcon,
@@ -423,6 +424,7 @@ function Dashboard({ fullName, refreshKey, onUploadClick, onAddClick, onScanClic
         comparison={resolved.kind === "month" && !loading && !error ? report : null}
       />}
       <DebtPayoffPlanner />
+      <SplitBillCalculator />
       {planningLoadFailed && <p role="status">Saved goals or subscription reviews could not be loaded.</p>}
       {goals !== null && <div id="goals-anchor"><SavingsGoals goals={goals} today={today}
         monthlyCashFlow={monthlyCashFlow} onChange={setGoals} /></div>}
