@@ -1,7 +1,23 @@
 import { useEffect, useState } from "react";
 import { accountCredentials, getAccountSession, resetPassword, signOutAccount } from "../api";
+import { PASSWORD_RULES, validatePassword } from "../utils/passwordRules";
 import RecoveryCode from "./RecoveryCode";
 import VerifyEmailScreen from "./VerifyEmailScreen";
+
+function PasswordRulesList({ password }) {
+  return (
+    <ul className="password-rules" aria-label="Password requirements">
+      {PASSWORD_RULES.map((rule) => {
+        const met = password.length > 0 && rule.test(password);
+        return (
+          <li key={rule.id} className={met ? "password-rules__item password-rules__item--met" : "password-rules__item"}>
+            <span aria-hidden="true">{met ? "✓" : "•"}</span> {rule.label}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 // A verification link looks like /verify-email?token=... . Read the token once
 // so the screen can be shown whether or not anyone is signed in.
@@ -26,6 +42,8 @@ export default function AccountGate({ children }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [verifyToken, setVerifyToken] = useState(() => readVerifyToken());
+  const [signupPassword, setSignupPassword] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -46,17 +64,30 @@ export default function AccountGate({ children }) {
   async function submit(event) {
     event.preventDefault();
     const form = event.currentTarget;
-    const { email, password } = Object.fromEntries(new FormData(form));
+    const data = Object.fromEntries(new FormData(form));
+    if (creating) {
+      const pwError = validatePassword(data.password);
+      if (pwError) {
+        setError(pwError);
+        return;
+      }
+    }
     setPending(true);
     setError("");
     try {
-      const session = await accountCredentials(creating, email, password);
+      const session = creating
+        ? await accountCredentials(true, {
+            firstName: data.firstName,
+            middleName: data.middleName || "",
+            lastName: data.lastName,
+            username: data.username,
+            email: data.email,
+            password: data.password,
+          })
+        : await accountCredentials(false, data.identifier, data.password);
       form.reset();
-      if (session.recoveryCode) {
-        setShowCode({ email: session.email, code: session.recoveryCode, session });
-      } else {
-        setAccount(session);
-      }
+      setSignupPassword("");
+      setAccount(session);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -68,11 +99,17 @@ export default function AccountGate({ children }) {
     event.preventDefault();
     const form = event.currentTarget;
     const { email, recoveryCode, newPassword } = Object.fromEntries(new FormData(form));
+    const pwError = validatePassword(newPassword);
+    if (pwError) {
+      setError(pwError);
+      return;
+    }
     setPending(true);
     setError("");
     try {
       const result = await resetPassword(email, recoveryCode, newPassword);
       form.reset();
+      setResetNewPassword("");
       setShowCode({ email, code: result.recoveryCode, session: null });
     } catch (failure) {
       setError(failure.message);
@@ -149,8 +186,9 @@ export default function AccountGate({ children }) {
                 spellCheck={false} maxLength={64} required />
               <label htmlFor="reset-password">New password</label>
               <input id="reset-password" name="newPassword" type="password" autoComplete="new-password"
-                minLength={12} maxLength={72} required />
-              <small>Use at least 12 characters, up to 72 bytes.</small>
+                minLength={8} maxLength={72} required value={resetNewPassword}
+                onChange={(e) => setResetNewPassword(e.target.value)} />
+              <PasswordRulesList password={resetNewPassword} />
               {error && <p role="alert">{error}</p>}
               <button type="submit" className="btn btn--primary" disabled={pending}>
                 {pending ? "Please wait…" : "Reset password"}
@@ -165,27 +203,55 @@ export default function AccountGate({ children }) {
           <>
             {notice && <p role="status">{notice}</p>}
             <form className="account-form" onSubmit={submit}>
-              <label htmlFor="account-email">Email</label>
-              <input id="account-email" name="email" type="email" autoComplete="username" maxLength={254} required />
-              <label htmlFor="account-password">Password</label>
-              <input id="account-password" name="password" type="password"
-                autoComplete={creating ? "new-password" : "current-password"} minLength={creating ? 12 : undefined}
-                maxLength={72} required />
-              {creating && <small>Use at least 12 characters, up to 72 bytes.</small>}
+              {creating ? (
+                <>
+                  <div className="account-form__row">
+                    <div>
+                      <label htmlFor="signup-first-name">First name</label>
+                      <input id="signup-first-name" name="firstName" type="text" autoComplete="given-name" maxLength={40} required />
+                    </div>
+                    <div>
+                      <label htmlFor="signup-middle-name">Middle name (optional)</label>
+                      <input id="signup-middle-name" name="middleName" type="text" autoComplete="additional-name" maxLength={40} />
+                    </div>
+                  </div>
+                  <label htmlFor="signup-last-name">Last name</label>
+                  <input id="signup-last-name" name="lastName" type="text" autoComplete="family-name" maxLength={40} required />
+                  <label htmlFor="signup-username">Username</label>
+                  <input id="signup-username" name="username" type="text" autoComplete="username" minLength={3} maxLength={30} required />
+                  <label htmlFor="account-email">Email address</label>
+                  <input id="account-email" name="email" type="email" autoComplete="email" maxLength={254} required />
+                  <label htmlFor="account-password">Password</label>
+                  <input id="account-password" name="password" type="password"
+                    autoComplete="new-password" minLength={8} maxLength={72} required
+                    value={signupPassword} onChange={(e) => setSignupPassword(e.target.value)} />
+                  <PasswordRulesList password={signupPassword} />
+                </>
+              ) : (
+                <>
+                  <label htmlFor="account-identifier">Username or email address</label>
+                  <input id="account-identifier" name="identifier" type="text" autoComplete="username" maxLength={254} required />
+                  <label htmlFor="account-password">Password</label>
+                  <input id="account-password" name="password" type="password"
+                    autoComplete="current-password" maxLength={72} required />
+                </>
+              )}
               {error && <p role="alert">{error}</p>}
               <button type="submit" className="btn btn--primary" disabled={pending}>
                 {pending ? "Please wait…" : creating ? "Create account" : "Sign in"}
               </button>
             </form>
-            <button type="button" className="btn btn--secondary" disabled={pending}
-              onClick={() => { setError(""); setNotice(""); setCreating(!creating); }}>
-              {creating ? "Back to sign in" : "Create an account"}
-            </button>
             {!creating && (
-              <button type="button" className="link-btn" disabled={pending}
-                onClick={() => { setError(""); setNotice(""); setForgot(true); }}>
-                Forgot password?
-              </button>
+              <>
+                <button type="button" className="btn btn--secondary" disabled={pending}
+                  onClick={() => { setError(""); setNotice(""); setCreating(true); }}>
+                  Create an account
+                </button>
+                <button type="button" className="link-btn" disabled={pending}
+                  onClick={() => { setError(""); setNotice(""); setForgot(true); }}>
+                  Forgot password?
+                </button>
+              </>
             )}
           </>
         )}
