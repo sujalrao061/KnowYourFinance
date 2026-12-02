@@ -6,9 +6,13 @@
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august",
   "september", "october", "november", "december"];
+const SHORT_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 const AMOUNT = /^\(?-?\$?\d{1,3}(?:,\d{3})*\.\d{2}\)?-?$|^\(?-?\$?\d+\.\d{2}\)?-?$/;
-const DATE = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/;
+const DATE = /^(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2}|\d{4}))?$/;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MONTH_NAME_DATE = new RegExp(`^(${SHORT_MONTHS.join("|")})\\.?\\s+(\\d{1,2})(?:,?\\s+(\\d{2}|\\d{4}))?$`, "i");
+const DAY_MONTH_DATE = new RegExp(`^(\\d{1,2})\\s+(${SHORT_MONTHS.join("|")})\\.?(?:\\s+(\\d{2}|\\d{4}))?$`, "i");
 const SKIP_DESCRIPTION = /^(beginning|ending|opening|closing)\s+(daily\s+)?balance|^total\b|^totals\b|balance (forward|summary)|^previous balance|^new balance/i;
 const STOP_CONTINUATION = /(page \d|account number|statement period|totals?\b|ending balance|beginning balance|ending daily balance|monthly service fee|important|questions)/i;
 const INCOME_WORDS = /\b(deposit|credit|refund|payroll|direct dep|zelle from|transfer from|interest|reversal|cashback|payment thank)/i;
@@ -41,10 +45,17 @@ function toNumber(token) {
 
 /** Finds the first and last day the statement covers, for working out missing years. */
 export function findPeriod(text) {
-  const named = [...text.matchAll(new RegExp(`(${MONTHS.join("|")})\\s+(\\d{1,2}),?\\s+(\\d{4})`, "gi"))]
-    .map((m) => ({ y: +m[3], m: MONTHS.indexOf(m[1].toLowerCase()) + 1, d: +m[2] }));
-  const numeric = [...text.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)]
-    .map((m) => ({ y: +m[3], m: +m[1], d: +m[2] }));
+  const allMonthNames = [...MONTHS, ...SHORT_MONTHS];
+  const named = [...text.matchAll(new RegExp(`\\b(${allMonthNames.join("|")})\\.?\\s+(\\d{1,2}),?\\s+(\\d{4})\\b`, "gi"))]
+    .map((m) => {
+      const token = m[1].toLowerCase().slice(0, 3);
+      return { y: +m[3], m: SHORT_MONTHS.indexOf(token) + 1, d: +m[2] };
+    });
+  const numeric = [...text.matchAll(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})\b/g)]
+    .map((m) => {
+      const yr = +m[3] < 100 ? +m[3] + 2000 : +m[3];
+      return { y: yr, m: +m[1], d: +m[2] };
+    });
   const all = [...named, ...numeric].filter((d) => d.m >= 1 && d.m <= 12 && d.y >= 1990 && d.y <= 2100);
   if (all.length === 0) return null;
   const key = (d) => d.y * 372 + d.m * 31 + d.d;
@@ -64,13 +75,35 @@ function pad(n) {
 }
 
 function toIso(token, period) {
-  const m = DATE.exec(token);
-  if (!m) return null;
-  const month = +m[1];
-  const day = +m[2];
+  const iso = ISO_DATE.exec(token);
+  if (iso) return token;
+
+  let month;
+  let day;
+  let rawYear;
+
+  const num = DATE.exec(token);
+  if (num) {
+    month = +num[1];
+    day = +num[2];
+    rawYear = num[3];
+  } else {
+    const mn = MONTH_NAME_DATE.exec(token);
+    if (mn) {
+      month = SHORT_MONTHS.indexOf(mn[1].toLowerCase()) + 1;
+      day = +mn[2];
+      rawYear = mn[3];
+    } else {
+      const dm = DAY_MONTH_DATE.exec(token);
+      if (!dm) return null;
+      day = +dm[1];
+      month = SHORT_MONTHS.indexOf(dm[2].toLowerCase()) + 1;
+      rawYear = dm[3];
+    }
+  }
+
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  let year = m[3] ? +m[3] : resolveYear(month, period);
-  if (year === null) return null;
+  let year = rawYear ? +rawYear : (resolveYear(month, period) ?? new Date().getFullYear());
   if (year < 100) year += 2000;
   return `${year}-${pad(month)}-${pad(day)}`;
 }
@@ -80,12 +113,14 @@ function findColumns(lines) {
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     const joined = line.map((i) => i.text).join(" ");
-    if (!/deposits?/i.test(joined) || !/withdrawals?/i.test(joined)) continue;
+    const hasCredit = /\b(deposits?|credits?|additions?)\b/i.test(joined);
+    const hasDebit = /\b(withdrawals?|debits?|subtractions?|charges?)\b/i.test(joined);
+    if (!hasCredit || !hasDebit) continue;
     const columns = {};
     for (const item of line) {
       const spot = (item.x + item.right) / 2;
-      if (/^deposits?/i.test(item.text)) columns.deposit = columns.deposit ?? spot;
-      else if (/^withdrawals?/i.test(item.text)) columns.withdrawal = columns.withdrawal ?? spot;
+      if (/^(deposits?|credits?|additions?)/i.test(item.text)) columns.deposit = columns.deposit ?? spot;
+      else if (/^(withdrawals?|debits?|subtractions?|charges?)/i.test(item.text)) columns.withdrawal = columns.withdrawal ?? spot;
     }
     // The balance heading is often on the same line or one of the next two
     // because the column titles wrap.
